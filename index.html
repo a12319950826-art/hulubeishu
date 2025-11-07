@@ -1,0 +1,2390 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anki 学习工具</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px; margin: 0 auto; background: white;
+            border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; padding: 30px; text-align: center;
+        }
+        .header h1 { font-size: 2.5em; margin-bottom: 10px; }
+        .content { padding: 30px; }
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; border: none; padding: 15px 30px;
+            border-radius: 10px; cursor: pointer; font-size: 1.1em;
+            margin: 10px 5px; transition: transform 0.2s, box-shadow 0.2s;
+            font-weight: bold;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+        .btn:active { transform: translateY(0); }
+        .btn-secondary { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        .btn-success { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
+        .btn-warning { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); }
+        .back-btn { background: #6c757d; margin-bottom: 20px; }
+        input[type="file"] { display: none; }
+        .file-upload-label {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; padding: 15px 30px; border-radius: 10px;
+            cursor: pointer; display: inline-block; font-size: 1.1em;
+            margin: 10px 5px; transition: transform 0.2s, box-shadow 0.2s;
+            font-weight: bold;
+        }
+        .file-upload-label:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+        .main-menu { text-align: center; }
+        .deck-list { margin-top: 20px; }
+        .deck-item {
+            background: #f8f9fa; padding: 20px; margin: 10px 0;
+            border-radius: 10px; display: flex; justify-content: space-between;
+            align-items: center; border-left: 5px solid #667eea;
+            flex-wrap: wrap; gap: 10px;
+        }
+        .deck-info { flex: 1; min-width: 200px; }
+        .deck-name { font-size: 1.3em; font-weight: bold; margin-bottom: 5px; color: #333; }
+        .deck-stats { color: #666; font-size: 0.9em; }
+        .card-view { display: none; }
+        .card-list-view { display: none; }
+        .card-list-container {
+            background: #f8f9fa; border-radius: 15px; padding: 20px;
+            margin: 20px 0;
+        }
+        .card-list-item {
+            background: white; padding: 15px; margin: 10px 0;
+            border-radius: 10px; cursor: pointer;
+            border-left: 4px solid #667eea;
+            transition: all 0.3s;
+        }
+        .card-list-item:hover {
+            transform: translateX(5px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        .card-list-item-title {
+            font-weight: bold; margin-bottom: 5px;
+            font-size: 1.1em;
+        }
+        .card-list-item-preview {
+            color: #666; font-size: 0.9em;
+            overflow: hidden; text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .card-list-item-stats {
+            margin-top: 5px; color: #999; font-size: 0.85em;
+        }
+        .card-container {
+            background: #f8f9fa; border-radius: 15px; padding: 30px;
+            margin: 20px 0; min-height: 300px; position: relative;
+            border: 3px solid #667eea;
+        }
+        .card-content {
+            font-size: 1.2em; line-height: 1.8;
+            user-select: text; -webkit-user-select: text;
+        }
+        .card-content img {
+            max-width: 100%; height: auto;
+            border-radius: 10px; margin: 10px 0;
+        }
+        .masked {
+            background: #667eea; color: transparent;
+            border-radius: 5px; padding: 2px 8px;
+            cursor: pointer; display: inline-block;
+            transition: all 0.3s;
+            user-select: none; -webkit-user-select: none;
+        }
+        .masked:hover { background: #764ba2; }
+        .masked.revealed { background: transparent; color: inherit; }
+        .card-actions {
+            display: flex; justify-content: center;
+            gap: 10px; margin-top: 20px; flex-wrap: wrap;
+        }
+        .card-counter {
+            text-align: center; margin: 20px 0;
+            font-size: 1.1em; color: #666; font-weight: bold;
+        }
+        .edit-mode { display: none; }
+        .edit-area {
+            width: 100%; min-height: 200px; padding: 15px;
+            border: 2px solid #667eea; border-radius: 10px;
+            font-size: 1.1em; font-family: inherit; resize: vertical;
+            white-space: pre-wrap; word-wrap: break-word;
+            line-height: 1.6;
+        }
+        .card-title-display {
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .card-title-display:hover {
+            background: #e0e0e0 !important;
+        }
+        .edit-toolbar {
+            display: flex; gap: 10px; margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+        .edit-toolbar .btn {
+            margin: 0; padding: 8px 15px; font-size: 0.9em;
+        }
+        .image-preview {
+            max-width: 100%; margin: 10px 0;
+            border-radius: 8px; border: 2px solid #667eea;
+        }
+        .stats {
+            background: #e3f2fd; padding: 15px;
+            border-radius: 10px; margin: 10px 0; text-align: center;
+        }
+        .stats-item { display: inline-block; margin: 0 15px; font-size: 1.1em; }
+        .stats-number { font-size: 1.5em; font-weight: bold; color: #667eea; }
+        .selection-overlay {
+            position: fixed; top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(102,126,234,0.1);
+            pointer-events: none; z-index: 1000; display: none;
+        }
+        .notification {
+            position: fixed; top: 20px; right: 20px;
+            background: white; padding: 20px; border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            display: none; z-index: 2000; min-width: 250px;
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(400px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .notification.success { border-left: 5px solid #4caf50; }
+        .notification.info { border-left: 5px solid #2196f3; }
+        .notification.error { border-left: 5px solid #f44336; }
+        /* 响应式设计 */
+        @media (max-width: 1200px) {
+            .container { max-width: 95%; }
+        }
+        
+        @media (max-width: 768px) {
+            body { padding: 10px; }
+            .container { margin: 0; border-radius: 15px; }
+            .header { padding: 20px 15px; }
+            .header h1 { font-size: 1.8em; margin-bottom: 5px; }
+            .header p { font-size: 0.9em; }
+            .content { padding: 20px 15px; }
+            .btn { 
+                padding: 12px 20px; 
+                font-size: 0.95em; 
+                margin: 8px 4px;
+                width: calc(50% - 8px);
+                box-sizing: border-box;
+            }
+            .card-content { font-size: 1em; line-height: 1.6; }
+            .deck-item { 
+                flex-direction: column; 
+                align-items: stretch; 
+                padding: 15px;
+            }
+            .deck-item > div { width: 100%; }
+            .stats { padding: 12px; }
+            .stats-item { 
+                margin: 8px 10px; 
+                font-size: 0.95em;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+            }
+            .stats-number { font-size: 1.3em; }
+            .card-actions {
+                flex-direction: column;
+            }
+            .card-actions .btn {
+                width: 100%;
+                margin: 5px 0;
+            }
+            .card-title-display {
+                font-size: 1.1em !important;
+                padding: 8px !important;
+            }
+            .edit-area {
+                font-size: 1em;
+                padding: 12px;
+            }
+            .card-container {
+                padding: 20px 15px;
+                min-height: 250px;
+            }
+            .file-upload-label {
+                width: 100%;
+                text-align: center;
+                margin: 10px 0;
+            }
+            .import-export-buttons {
+                flex-direction: column;
+            }
+            .import-export-buttons .file-upload-label,
+            .import-export-buttons .btn {
+                width: 100%;
+                margin: 5px 0;
+            }
+            .notification {
+                top: 10px;
+                right: 10px;
+                left: 10px;
+                min-width: auto;
+                max-width: calc(100% - 20px);
+            }
+        }
+        
+        @media (max-width: 480px) {
+            body { padding: 5px; }
+            .header { padding: 15px 10px; }
+            .header h1 { font-size: 1.5em; }
+            .content { padding: 15px 10px; }
+            .btn { 
+                padding: 10px 15px; 
+                font-size: 0.9em;
+                width: 100%;
+                margin: 5px 0;
+            }
+            .stats-item { 
+                margin: 5px;
+                font-size: 0.85em;
+            }
+            .stats-number { font-size: 1.2em; }
+            .card-content { font-size: 0.95em; }
+            .card-title-display {
+                font-size: 1em !important;
+                padding: 6px !important;
+            }
+            .edit-toolbar {
+                flex-direction: column;
+            }
+            .edit-toolbar .btn {
+                width: 100%;
+                margin: 5px 0;
+            }
+            .import-export-buttons {
+                gap: 8px;
+            }
+            .import-export-buttons .file-upload-label {
+                font-size: 0.95em;
+                padding: 12px 20px;
+            }
+        }
+        
+        /* 横屏优化 */
+        @media (max-width: 768px) and (orientation: landscape) {
+            .header { padding: 15px; }
+            .header h1 { font-size: 1.6em; }
+            .stats {
+                flex-direction: row;
+                justify-content: space-around;
+            }
+            .stats-item {
+                margin: 0 5px;
+            }
+        }
+        
+        /* 触摸设备优化 */
+        @media (hover: none) and (pointer: coarse) {
+            .btn {
+                min-height: 44px; /* 触摸目标最小尺寸 */
+            }
+            .card-title-display {
+                min-height: 44px;
+                display: flex;
+                align-items: center;
+            }
+            .masked {
+                min-height: 24px;
+                padding: 4px 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="selection-overlay" id="selectionOverlay"></div>
+    <div class="notification" id="notification"></div>
+    <div class="container">
+        <div class="header">
+            <h1>📚 Anki 学习工具</h1>
+            <p>智能卡片学习系统</p>
+        </div>
+        <div class="content">
+            <div id="mainMenu" class="main-menu">
+                <div class="stats">
+                    <div class="stats-item"><div>总卡包</div><div class="stats-number" id="totalDecks">0</div></div>
+                    <div class="stats-item"><div>总卡片</div><div class="stats-number" id="totalCards">0</div></div>
+                    <div class="stats-item"><div>待复习</div><div class="stats-number" id="totalReview">0</div></div>
+                </div>
+                <div class="import-export-buttons" style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px;">
+                    <label for="fileInput" class="file-upload-label">📁 导入 .apkg</label>
+                    <label for="dataImportInput" class="file-upload-label" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">📥 导入数据</label>
+                    <button class="btn btn-success" onclick="app.exportData()">📤 导出数据</button>
+                    <input type="file" id="fileInput" accept=".apkg">
+                    <input type="file" id="dataImportInput" accept=".json" style="display: none;">
+                </div>
+                <div class="deck-list" id="deckList">
+                    <p style="text-align: center; color: #999; margin-top: 30px;">请导入 .apkg 文件开始学习</p>
+                </div>
+            </div>
+            <div id="cardListView" class="card-list-view">
+                <button class="btn back-btn" onclick="app.backToMenu()">← 返回</button>
+                <div class="card-counter">
+                    <span id="listDeckName"></span>
+                </div>
+                <div class="card-list-container" id="cardListContainer">
+                </div>
+            </div>
+            <div id="cardView" class="card-view">
+                <button class="btn back-btn" onclick="app.backToCardList()">← 返回列表</button>
+                <div class="card-counter">
+                    <span id="currentDeckName"></span>
+                    <span id="cardProgress"></span>
+                </div>
+                <div style="background: #e3f2fd; padding: 10px; border-radius: 8px; margin-bottom: 15px; font-size: 0.9em;">
+                    💡 <strong>使用提示：</strong>长按屏幕并滑动可以遮盖/显示文字 | 点击遮盖区域可切换显示
+                </div>
+                <div class="card-container">
+                    <div id="cardTitleDisplay" class="card-title-display" style="font-size: 1.3em; font-weight: bold; margin-bottom: 15px; padding: 10px; background: #f0f0f0; border-radius: 8px;"></div>
+                    <div id="cardTitleEdit" class="edit-mode" style="display: none; margin-bottom: 15px;">
+                        <input type="text" id="editTitle" class="edit-area" style="min-height: auto; height: 50px; font-size: 1.2em; font-weight: bold;">
+                    </div>
+                    <div id="cardContent" class="card-content"></div>
+                    <div id="editMode" class="edit-mode">
+                        <div class="edit-toolbar">
+                            <label for="imageInput" class="btn btn-success" style="margin: 0;">📷 插入图片</label>
+                            <input type="file" id="imageInput" accept="image/*" style="display: none;">
+                            <button class="btn" onclick="app.saveEdit()">💾 保存</button>
+                            <button class="btn btn-secondary" onclick="app.cancelEdit()">❌ 取消</button>
+                        </div>
+                        <textarea id="editArea" class="edit-area"></textarea>
+                        <div id="imagePreviewContainer"></div>
+                    </div>
+                </div>
+                <div class="card-actions">
+                    <button class="btn" onclick="app.toggleEdit()">✏️ 编辑</button>
+                    <button class="btn btn-success" onclick="app.nextCard()">✅ 下一张</button>
+                    <button class="btn btn-secondary" onclick="app.moveToReview()">🔄 进入复习</button>
+                    <button class="btn btn-warning" onclick="app.toggleAllMasks()">👁️ 显示/隐藏全部</button>
+                    <button class="btn" style="background: linear-gradient(135deg, #f5576c 0%, #f093fb 100%);" onclick="app.deleteCard()">🗑️ 删除卡片</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        const app = {
+            db: null, decks: {}, currentDeck: null, currentMode: null,
+            currentCardIndex: 0, isEditing: false, mediaFiles: {},
+            touchStartX: 0, touchStartY: 0, isSelecting: false,
+            mediaDB: null, dataDB: null,
+
+            async init() {
+                try {
+                    await this.initMediaDB();
+                    await this.initDataDB(); // 初始化数据存储数据库
+                    await this.loadFromStorage();
+                    await this.loadMediaFiles();
+                    this.updateStats();
+                    this.renderDeckList();
+                    this.setupEventListeners();
+                    if (typeof marked !== 'undefined') {
+                        marked.setOptions({ breaks: true, gfm: true });
+                    }
+                    
+                    // 显示存储方式提示
+                    if (this.dataDB) {
+                        console.log('✅ 已启用 IndexedDB 存储，支持大量卡片数据');
+                    }
+                } catch (e) {
+                    console.error('初始化失败:', e);
+                    this.showNotification('初始化失败，部分功能可能不可用', 'error');
+                }
+            },
+            
+            // 初始化 IndexedDB 用于存储媒体文件
+            async initMediaDB() {
+                return new Promise((resolve, reject) => {
+                    const request = indexedDB.open('ankiMediaDB', 1);
+                    request.onerror = () => reject(request.error);
+                    request.onsuccess = () => {
+                        this.mediaDB = request.result;
+                        resolve();
+                    };
+                    request.onupgradeneeded = (event) => {
+                        const db = event.target.result;
+                        if (!db.objectStoreNames.contains('media')) {
+                            db.createObjectStore('media', { keyPath: 'filename' });
+                        }
+                    };
+                });
+            },
+            
+            // 初始化 IndexedDB 用于存储卡片数据（替代 localStorage）
+            async initDataDB() {
+                return new Promise((resolve, reject) => {
+                    const request = indexedDB.open('ankiDataDB', 2);
+                    request.onerror = () => reject(request.error);
+                    request.onsuccess = () => {
+                        this.dataDB = request.result;
+                        resolve();
+                    };
+                    request.onupgradeneeded = (event) => {
+                        const db = event.target.result;
+                        
+                        // 创建卡包存储
+                        if (!db.objectStoreNames.contains('decks')) {
+                            const deckStore = db.createObjectStore('decks', { keyPath: 'name' });
+                            deckStore.createIndex('imported', 'imported', { unique: false });
+                        }
+                        
+                        // 创建卡片存储（按卡包分组）
+                        if (!db.objectStoreNames.contains('cards')) {
+                            const cardStore = db.createObjectStore('cards', { keyPath: 'id' });
+                            cardStore.createIndex('deckName', 'deckName', { unique: false });
+                            cardStore.createIndex('type', 'type', { unique: false }); // 'new' 或 'review'
+                        }
+                    };
+                });
+            },
+            
+            // 保存媒体文件到 IndexedDB
+            async saveMediaToDB(filename, blob) {
+                return new Promise((resolve, reject) => {
+                    if (!this.mediaDB) {
+                        reject(new Error('Media DB not initialized'));
+                        return;
+                    }
+                    const transaction = this.mediaDB.transaction(['media'], 'readwrite');
+                    const store = transaction.objectStore('media');
+                    const request = store.put({ filename: filename, blob: blob, timestamp: Date.now() });
+                    request.onsuccess = () => resolve();
+                    request.onerror = () => reject(request.error);
+                });
+            },
+            
+            // 从 IndexedDB 加载媒体文件
+            async loadMediaFromDB(filename) {
+                return new Promise((resolve, reject) => {
+                    if (!this.mediaDB) {
+                        resolve(null);
+                        return;
+                    }
+                    const transaction = this.mediaDB.transaction(['media'], 'readonly');
+                    const store = transaction.objectStore('media');
+                    const request = store.get(filename);
+                    request.onsuccess = () => {
+                        if (request.result) {
+                            // 创建 blob URL
+                            const url = URL.createObjectURL(request.result.blob);
+                            resolve(url);
+                        } else {
+                            resolve(null);
+                        }
+                    };
+                    request.onerror = () => reject(request.error);
+                });
+            },
+            
+            // 加载所有媒体文件到内存
+            async loadMediaFiles() {
+                if (!this.mediaDB) return;
+                
+                return new Promise((resolve, reject) => {
+                    const transaction = this.mediaDB.transaction(['media'], 'readonly');
+                    const store = transaction.objectStore('media');
+                    const request = store.getAll();
+                    request.onsuccess = () => {
+                        request.result.forEach(item => {
+                            this.mediaFiles[item.filename] = URL.createObjectURL(item.blob);
+                        });
+                        resolve();
+                    };
+                    request.onerror = () => reject(request.error);
+                });
+            },
+
+            setupEventListeners() {
+                document.getElementById('fileInput').addEventListener('change', (e) => {
+                    this.handleFileUpload(e.target.files[0]);
+                });
+
+                document.getElementById('dataImportInput').addEventListener('change', (e) => {
+                    this.handleDataImport(e.target.files[0]);
+                });
+
+                document.getElementById('imageInput').addEventListener('change', (e) => {
+                    this.handleImageUpload(e.target.files[0]);
+                });
+                
+                // 页面关闭前保存遮盖状态
+                window.addEventListener('beforeunload', () => {
+                    // 使用同步方式保存（beforeunload 中异步可能无效）
+                    if (this.dataDB) {
+                        // IndexedDB 在 beforeunload 中可能无法完成，但尝试保存
+                        this.saveCurrentCardMaskState().catch(() => {});
+                    } else {
+                        this.saveCurrentCardMaskState().catch(() => {});
+                    }
+                });
+                
+                // 页面隐藏时也保存（移动端切换应用时）
+                document.addEventListener('visibilitychange', () => {
+                    if (document.hidden) {
+                        this.saveCurrentCardMaskState().catch(e => console.warn('保存失败:', e));
+                    }
+                });
+            },
+
+            async handleImageUpload(file) {
+                if (!file) return;
+                
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const imageData = e.target.result;
+                    const textarea = document.getElementById('editArea');
+                    const cursorPos = textarea.selectionStart;
+                    const textBefore = textarea.value.substring(0, cursorPos);
+                    const textAfter = textarea.value.substring(cursorPos);
+                    
+                    // 插入图片HTML
+                    const imageHtml = `<img src="${imageData}" alt="图片" style="max-width: 100%;">`;
+                    textarea.value = textBefore + '\n' + imageHtml + '\n' + textAfter;
+                    
+                    // 显示预览
+                    const previewContainer = document.getElementById('imagePreviewContainer');
+                    const preview = document.createElement('img');
+                    preview.src = imageData;
+                    preview.className = 'image-preview';
+                    previewContainer.appendChild(preview);
+                    
+                    this.showNotification('图片已插入', 'success');
+                };
+                reader.readAsDataURL(file);
+            },
+
+            async handleFileUpload(file) {
+                if (!file) return;
+                this.showNotification('正在导入文件...', 'info');
+                try {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const zip = await JSZip.loadAsync(arrayBuffer);
+                    
+                    // 调试：列出 ZIP 中的所有文件
+                    console.log('=== ZIP 文件内容 ===');
+                    const fileList = Object.keys(zip.files);
+                    console.log('包含的文件:', fileList);
+                    fileList.forEach(filename => {
+                        const file = zip.files[filename];
+                        if (!file.dir) {
+                            console.log(`- ${filename} (${file._data ? file._data.uncompressedSize : '?'} bytes)`);
+                        }
+                    });
+                    
+                    // 优先使用 collection.anki21（新版格式），如果不存在则使用 collection.anki2
+                    const collectionFile = zip.file('collection.anki21') || zip.file('collection.anki2');
+                    if (!collectionFile) throw new Error('无效的 .apkg 文件');
+                    
+                    console.log(`使用数据库文件: ${collectionFile.name}`);
+
+                    const dbData = await collectionFile.async('uint8array');
+                    const SQL = await initSqlJs({
+                        locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}`
+                    });
+                    const db = new SQL.Database(dbData);
+
+                    // 处理媒体文件（可选）
+                    let mediaCount = 0;
+                    const mediaFile = zip.file('media');
+                    if (mediaFile) {
+                        try {
+                            // 尝试以 UTF-8 读取 media 文件
+                            let mediaJson = await mediaFile.async('string');
+                            
+                            // 如果是空的或者开头是乱码，尝试其他编码
+                            if (!mediaJson || !mediaJson.trim() || mediaJson.charCodeAt(0) > 127) {
+                                console.warn('media 文件可能使用了非标准编码，尝试二进制读取');
+                                const uint8Array = await mediaFile.async('uint8array');
+                                const decoder = new TextDecoder('utf-8', { fatal: false });
+                                mediaJson = decoder.decode(uint8Array);
+                            }
+                            
+                            if (mediaJson && mediaJson.trim().startsWith('{')) {
+                                const mediaMapping = JSON.parse(mediaJson);
+                                for (const [key, filename] of Object.entries(mediaMapping)) {
+                                    const mediaFileData = zip.file(key);
+                                    if (mediaFileData) {
+                                        try {
+                                            const blob = await mediaFileData.async('blob');
+                                            // 保存到 IndexedDB，避免占用 localStorage 空间
+                                            await this.saveMediaToDB(filename, blob);
+                                            // 创建临时 blob URL 供当前会话使用
+                                            this.mediaFiles[filename] = URL.createObjectURL(blob);
+                                            mediaCount++;
+                                        } catch (err) {
+                                            console.warn(`无法加载媒体文件 ${filename}:`, err);
+                                        }
+                                    }
+                                }
+                                console.log(`成功加载 ${mediaCount} 个媒体文件`);
+                            }
+                        } catch (mediaError) {
+                            console.warn('无法解析媒体文件映射，跳过媒体文件:', mediaError);
+                            // 继续处理，不中断整个导入过程
+                        }
+                    }
+
+                    await this.parseAnkiDatabase(db, file.name);
+                    this.showNotification('导入成功！', 'success');
+                    this.updateStats();
+                    this.renderDeckList();
+                } catch (error) {
+                    console.error('导入失败:', error);
+                    this.showNotification('导入失败: ' + error.message, 'error');
+                }
+            },
+
+            async parseAnkiDatabase(db, filename) {
+                const deckName = filename.replace('.apkg', '');
+                
+                // 调试：查看数据库中的所有表
+                console.log('=== 数据库分析 ===');
+                const tables = db.exec(`SELECT name FROM sqlite_master WHERE type='table'`);
+                if (tables.length > 0) {
+                    console.log('可用的表:', tables[0].values.map(t => t[0]).join(', '));
+                }
+                
+                // 检查 cards 表中的数据
+                try {
+                    const cardsResult = db.exec(`SELECT COUNT(*) FROM cards`);
+                    if (cardsResult.length > 0) {
+                        console.log('cards 表中的卡片数:', cardsResult[0].values[0][0]);
+                    }
+                } catch (e) {
+                    console.log('无法查询 cards 表');
+                }
+                
+                // 检查 col 表（包含集合配置）
+                try {
+                    const colResult = db.exec(`SELECT * FROM col`);
+                    if (colResult.length > 0) {
+                        console.log('col 表结构:', colResult[0].columns);
+                        console.log('col 表原始数据:', colResult[0].values);
+                        
+                        // 尝试解析 col 表中的 JSON 数据（新版 Anki 可能在这里存储数据）
+                        const colData = colResult[0].values[0];
+                        console.log('col 表各字段值:', colData);
+                        
+                        // 检查是否有包含卡片数据的字段
+                        for (let i = 0; i < colData.length; i++) {
+                            const field = colData[i];
+                            if (typeof field === 'string' && field.length > 100) {
+                                console.log(`col 表第 ${i} 个字段 (${colResult[0].columns[i]}) 包含大量文本，可能是序列化数据`);
+                                console.log('前 500 个字符:', field.substring(0, 500));
+                            }
+                        }
+                    }
+                } catch (e) {
+                    console.log('无法查询 col 表:', e);
+                }
+                
+                // 查询 notes 表
+                const notes = db.exec(`SELECT id, flds, tags, mid FROM notes`);
+                if (notes.length === 0) {
+                    console.warn('未找到 notes 数据');
+                    this.showNotification('数据库中没有找到卡片数据', 'warning');
+                    return;
+                }
+
+                const cards = [];
+                const rows = notes[0].values;
+                console.log(`找到 ${rows.length} 条笔记`);
+                
+                // 检查是否是版本兼容性占位符
+                let hasOnlyPlaceholder = false;
+                if (rows.length === 1) {
+                    const fields = rows[0][1];
+                    if (fields.includes('请更新') || fields.includes('Anki') || fields.includes('版本')) {
+                        hasOnlyPlaceholder = true;
+                        console.warn('⚠️ 检测到版本兼容性占位符！');
+                        console.warn('这个 .apkg 文件可能是用新版 Anki 导出的，需要用新版本 Anki 打开。');
+                        this.showNotification(
+                            '此文件格式不兼容：这是新版 Anki 导出的文件，请使用 Anki 23.10+ 版本导出为"旧版 .apkg 格式"', 
+                            'error'
+                        );
+                    }
+                }
+                
+                for (const row of rows) {
+                    const [id, fields, tags] = row;
+                    const fieldList = fields.split('\x1f');
+                    
+                    // 调试：输出每个字段的内容
+                    console.log(`笔记 ${id}:`, fieldList);
+                    
+                    let content = fieldList.join('<br><br>');
+                    // 注意：replaceMediaReferences 现在是异步的，但这里需要同步处理
+                    // 先标记媒体引用，稍后在显示时加载
+                    content = this.markMediaReferences(content);
+                    
+                    cards.push({
+                        id: `${deckName}_${id}`,
+                        front: fieldList[0] || '',
+                        back: fieldList.slice(1).join('<br>') || '',
+                        content: content,
+                        tags: tags,
+                        studyCount: 0,
+                        lastStudied: null,
+                        maskedRanges: []
+                    });
+                }
+
+                console.log(`成功解析 ${cards.length} 张卡片`);
+                
+                if (!hasOnlyPlaceholder) {
+                this.decks[deckName] = {
+                    name: deckName,
+                    newCards: cards,
+                    reviewCards: [],
+                    imported: new Date().toISOString()
+                };
+                await this.saveToStorage();
+                }
+            },
+
+            // 标记媒体引用（同步处理，不加载实际文件）
+            markMediaReferences(content) {
+                // 处理音频引用 - 保持原样，稍后加载
+                // 处理图片引用 - 修复无效的 blob URL
+                content = content.replace(/<img[^>]+src="([^"]+)"[^>]*>/g, (match, src) => {
+                    // 如果是无效的 blob URL，标记为需要修复
+                    if (src.startsWith('blob:') || src.includes('null')) {
+                        // 提取可能的文件名
+                        const filename = src.split('/').pop() || src;
+                        // 如果媒体文件存在，直接替换
+                        if (this.mediaFiles[filename]) {
+                            return match.replace(src, this.mediaFiles[filename]);
+                        }
+                        // 否则标记为待修复（在显示时会从 IndexedDB 加载）
+                        return match.replace(src, `__MEDIA__${filename}__`);
+                    }
+                    return match;
+                });
+                return content;
+            },
+            
+            // 替换媒体引用并加载实际文件（异步）
+            async replaceMediaReferences(content) {
+                // 处理音频引用
+                const audioRegex = /\[sound:([^\]]+)\]/g;
+                const audioMatches = [];
+                let match;
+                while ((match = audioRegex.exec(content)) !== null) {
+                    audioMatches.push({ fullMatch: match[0], filename: match[1] });
+                }
+                
+                for (const { fullMatch, filename } of audioMatches) {
+                    let url = this.mediaFiles[filename];
+                    if (!url) {
+                        url = await this.loadMediaFromDB(filename);
+                        if (url) {
+                            this.mediaFiles[filename] = url;
+                        }
+                    }
+                    if (url) {
+                        content = content.replace(fullMatch, `<audio controls onerror="this.style.display='none'"><source src="${url}"></audio>`);
+                    }
+                }
+                
+                // 处理图片引用
+                const imgRegex = /<img[^>]+src="([^"]+)"[^>]*>/g;
+                const imgMatches = [];
+                while ((match = imgRegex.exec(content)) !== null) {
+                    imgMatches.push({ fullMatch: match[0], src: match[1] });
+                }
+                
+                for (const { fullMatch, src } of imgMatches) {
+                    let url = this.mediaFiles[src];
+                    let newSrc = src;
+                    
+                    // 检查是否是标记的待修复 URL
+                    if (src.startsWith('__MEDIA__') && src.endsWith('__')) {
+                        const filename = src.replace('__MEDIA__', '').replace('__', '');
+                        url = await this.loadMediaFromDB(filename);
+                        if (url) {
+                            this.mediaFiles[filename] = url;
+                            newSrc = url;
+                        } else {
+                            // 如果找不到，隐藏图片
+                            content = content.replace(fullMatch, fullMatch.replace('<img', '<img style="display:none" onerror="this.style.display=\'none\'"'));
+                            continue;
+                        }
+                    } else if (!url && !src.startsWith('http') && !src.startsWith('data:') && !src.startsWith('blob:')) {
+                        // 尝试从 IndexedDB 加载
+                        url = await this.loadMediaFromDB(src);
+                        if (url) {
+                            this.mediaFiles[src] = url;
+                            newSrc = url;
+                        }
+                    } else if (src.startsWith('blob:') || src.includes('null')) {
+                        // 修复无效的 blob URL
+                        const filename = src.split('/').pop() || src;
+                        url = await this.loadMediaFromDB(filename);
+                        if (url) {
+                            this.mediaFiles[filename] = url;
+                            newSrc = url;
+                        } else {
+                            // 如果找不到，隐藏图片
+                            content = content.replace(fullMatch, fullMatch.replace('<img', '<img style="display:none" onerror="this.style.display=\'none\'"'));
+                            continue;
+                        }
+                    } else if (url) {
+                        newSrc = url;
+                    }
+                    
+                    if (newSrc !== src) {
+                        content = content.replace(fullMatch, fullMatch.replace(src, newSrc));
+                    }
+                }
+                
+                return content;
+            },
+
+            renderDeckList() {
+                const deckList = document.getElementById('deckList');
+                const deckNames = Object.keys(this.decks);
+                if (deckNames.length === 0) {
+                    deckList.innerHTML = '<p style="text-align: center; color: #999; margin-top: 30px;">请导入 .apkg 文件开始学习</p>';
+                    return;
+                }
+                deckList.innerHTML = deckNames.map(name => {
+                    const deck = this.decks[name];
+                    return `
+                        <div class="deck-item">
+                            <div class="deck-info">
+                                <div class="deck-name">📚 ${name}</div>
+                                <div class="deck-stats">新卡片: ${deck.newCards.length} | 待复习: ${deck.reviewCards.length}</div>
+                            </div>
+                            <div>
+                                <button class="btn btn-success" onclick="app.startStudy('${name}', 'new')">📝 学习新卡片</button>
+                                <button class="btn btn-secondary" onclick="app.startStudy('${name}', 'review')">🔄 复习</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            },
+
+            startStudy(deckName, mode) {
+                this.currentDeck = deckName;
+                this.currentMode = mode;
+                this.currentCardIndex = 0;
+                const deck = this.decks[deckName];
+                const cards = mode === 'new' ? deck.newCards : deck.reviewCards;
+                if (cards.length === 0) {
+                    this.showNotification(mode === 'new' ? '没有新卡片了！' : '没有需要复习的卡片！', 'info');
+                    return;
+                }
+                document.getElementById('mainMenu').style.display = 'none';
+                document.getElementById('cardListView').style.display = 'block';
+                document.getElementById('listDeckName').textContent = `${deckName} - ${mode === 'new' ? '新卡片' : '复习'} (${cards.length} 张)`;
+                this.showCardList();
+            },
+
+            showCardList() {
+                const deck = this.decks[this.currentDeck];
+                const cards = this.currentMode === 'new' ? deck.newCards : deck.reviewCards;
+                const listContainer = document.getElementById('cardListContainer');
+                
+                listContainer.innerHTML = cards.map((card, index) => {
+                    // 获取卡片标题
+                    let title = '';
+                    if (card.front) {
+                        title = card.front.replace(/<[^>]*>/g, '').substring(0, 50);
+                    } else {
+                        title = card.content.replace(/<[^>]*>/g, '').substring(0, 50);
+                    }
+                    title = title.trim() || `卡片 ${index + 1}`;
+                    
+                    // 获取预览内容
+                    const preview = card.content.replace(/<[^>]*>/g, '').substring(0, 100);
+                    
+                    // 获取学习信息
+                    const studyInfo = this.currentMode === 'review' ? 
+                        `学习次数: ${card.studyCount} | 最后学习: ${card.lastStudied ? new Date(card.lastStudied).toLocaleDateString() : '未学习'}` : 
+                        '新卡片';
+                    
+                    return `
+                        <div class="card-list-item" onclick="app.showCardFromList(${index})">
+                            <div class="card-list-item-title">${index + 1}. ${title}</div>
+                            <div class="card-list-item-preview">${preview}${preview.length >= 100 ? '...' : ''}</div>
+                            <div class="card-list-item-stats">📊 ${studyInfo}</div>
+                        </div>
+                    `;
+                }).join('');
+            },
+
+            async showCardFromList(index) {
+                this.currentCardIndex = index;
+                document.getElementById('cardListView').style.display = 'none';
+                document.getElementById('cardView').style.display = 'block';
+                document.getElementById('currentDeckName').textContent = 
+                    `${this.currentDeck} - ${this.currentMode === 'new' ? '新卡片' : '复习'}`;
+                await this.showCard();
+                this.initTextSelection();
+            },
+
+            async backToCardList() {
+                if (this.isEditing) await this.saveEdit();
+                // 保存当前卡片的遮盖状态
+                this.saveCurrentCardMaskState();
+                document.getElementById('cardView').style.display = 'none';
+                document.getElementById('cardListView').style.display = 'block';
+                this.showCardList();
+            },
+
+            async showCard() {
+                const deck = this.decks[this.currentDeck];
+                const cards = this.currentMode === 'new' ? deck.newCards : deck.reviewCards;
+                if (this.currentCardIndex >= cards.length) {
+                    this.showNotification('已完成所有卡片！', 'success');
+                    this.backToCardList();
+                    return;
+                }
+                const card = cards[this.currentCardIndex];
+                document.getElementById('cardProgress').textContent = 
+                    `${this.currentCardIndex + 1} / ${cards.length}` +
+                    (this.currentMode === 'review' ? ` (学习次数: ${card.studyCount})` : '');
+                
+                // 显示标题
+                const titleDisplay = document.getElementById('cardTitleDisplay');
+                const titleEdit = document.getElementById('cardTitleEdit');
+                titleDisplay.textContent = card.front || '无标题';
+                titleDisplay.style.display = 'block';
+                titleEdit.style.display = 'none';
+                document.getElementById('editTitle').value = card.front || '';
+                
+                let content = card.content;
+                
+                // 异步加载并替换媒体引用
+                content = await this.replaceMediaReferences(content);
+                
+                if (typeof marked !== 'undefined') {
+                    try { content = marked.parse(content); } catch (e) {}
+                }
+                content = this.applyMasks(content, card.maskedRanges);
+                document.getElementById('cardContent').innerHTML = content;
+                
+                // 将HTML转换为可读文本用于编辑（保留换行）
+                const editContent = this.htmlToText(card.content);
+                document.getElementById('editArea').value = editContent;
+                
+                this.isEditing = false;
+                document.getElementById('cardContent').style.display = 'block';
+                document.getElementById('editMode').style.display = 'none';
+                
+                // 为恢复的遮盖元素绑定点击事件
+                setTimeout(() => {
+                    document.querySelectorAll('#cardContent .masked').forEach(el => {
+                        el.onclick = function() {
+                            this.classList.toggle('revealed');
+                        };
+                    });
+                    
+                    // 为媒体元素添加错误处理
+                    document.querySelectorAll('#cardContent img, #cardContent audio, #cardContent video').forEach(el => {
+                        el.onerror = function() {
+                            this.style.display = 'none';
+                        };
+                    });
+                    
+                    // 标题点击编辑
+                    titleDisplay.onclick = () => {
+                        titleDisplay.style.display = 'none';
+                        titleEdit.style.display = 'block';
+                        document.getElementById('editTitle').focus();
+                        document.getElementById('editTitle').select();
+                    };
+                    
+                    // 标题输入框失焦保存
+                    document.getElementById('editTitle').onblur = () => {
+                        const newTitle = document.getElementById('editTitle').value.trim();
+                        if (newTitle && newTitle !== card.front) {
+                            card.front = newTitle;
+                            this.saveToStorage();
+                            titleDisplay.textContent = newTitle;
+                        }
+                        titleDisplay.style.display = 'block';
+                        titleEdit.style.display = 'none';
+                    };
+                    
+                    // 标题输入框回车保存
+                    document.getElementById('editTitle').onkeydown = (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            document.getElementById('editTitle').blur();
+                        }
+                    };
+                }, 50);
+                
+                // 重置并初始化长按选择功能
+                this.selectionInitialized = false;
+                setTimeout(() => this.initTextSelection(), 100);
+            },
+            
+            // 将HTML转换为可读文本（保留换行和格式）
+            htmlToText(html) {
+                if (!html) return '';
+                
+                // 先处理换行标签，将它们转换为换行符
+                let text = html
+                    .replace(/<br\s*\/?>/gi, '\n')  // <br> 转换为换行
+                    .replace(/<\/p>/gi, '\n\n')      // </p> 转换为双换行
+                    .replace(/<\/div>/gi, '\n')     // </div> 转换为换行
+                    .replace(/<\/h[1-6]>/gi, '\n\n') // 标题结束转换为双换行
+                    .replace(/<hr[^>]*>/gi, '\n---\n') // 水平线
+                    .replace(/<\/li>/gi, '\n')      // 列表项结束
+                    .replace(/<\/ul>/gi, '\n')     // 列表结束
+                    .replace(/<\/ol>/gi, '\n');     // 有序列表结束
+                
+                // 创建临时div来解析HTML并提取纯文本
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = text;
+                
+                // 获取纯文本
+                text = tempDiv.innerText || tempDiv.textContent || '';
+                
+                // 处理HTML实体
+                text = text.replace(/&nbsp;/g, ' ')
+                          .replace(/&lt;/g, '<')
+                          .replace(/&gt;/g, '>')
+                          .replace(/&amp;/g, '&')
+                          .replace(/&quot;/g, '"')
+                          .replace(/&#39;/g, "'")
+                          .replace(/&mdash;/g, '—')
+                          .replace(/&ndash;/g, '–');
+                
+                // 清理多余的空白字符（但保留换行）
+                text = text.replace(/[ \t]+/g, ' ')  // 多个空格/制表符压缩为一个空格
+                          .replace(/[ \t]*\n[ \t]*/g, '\n')  // 清理换行前后的空格
+                          .replace(/\n{4,}/g, '\n\n\n');  // 多个换行压缩为最多3个
+                
+                return text.trim();
+            },
+            
+            // 将文本转换回HTML（保留换行）
+            textToHtml(text) {
+                if (!text) return '';
+                
+                // 转义HTML特殊字符
+                text = text.replace(/&/g, '&amp;')
+                           .replace(/</g, '&lt;')
+                           .replace(/>/g, '&gt;')
+                           .replace(/"/g, '&quot;')
+                           .replace(/'/g, '&#39;');
+                
+                // 将换行转换为<br>
+                text = text.replace(/\n\n+/g, '<br><br>')
+                           .replace(/\n/g, '<br>');
+                
+                // 将多个空格转换为&nbsp;（但不要太多）
+                text = text.replace(/  +/g, (match) => {
+                    return '&nbsp;'.repeat(Math.min(match.length, 4));
+                });
+                
+                return text;
+            },
+            
+            // 修复无效的媒体 URL
+            fixInvalidMediaUrls(content) {
+                if (!content) return content;
+                
+                // 修复 blob:null URL 和所有无效的 blob URL
+                content = content.replace(/src="(blob:null\/[^"]+|blob:[^"]+)"/g, (match, url) => {
+                    // 尝试从媒体文件中查找
+                    const filename = url.split('/').pop() || url;
+                    // 尝试多种可能的文件名格式
+                    const possibleNames = [
+                        filename,
+                        filename.split('?')[0], // 移除查询参数
+                        decodeURIComponent(filename),
+                        filename.replace(/^[a-f0-9-]+-/, '') // 移除可能的 UUID 前缀
+                    ];
+                    
+                    for (const name of possibleNames) {
+                        if (this.mediaFiles[name]) {
+                            return `src="${this.mediaFiles[name]}"`;
+                        }
+                    }
+                    
+                    // 如果找不到，隐藏元素
+                    return match.replace('src="', 'style="display:none" src="');
+                });
+                
+                // 也修复音频标签中的无效 URL
+                content = content.replace(/<audio[^>]*src="(blob:null\/[^"]+|blob:[^"]+)"[^>]*>/g, (match, url) => {
+                    const filename = url.split('/').pop() || url;
+                    const possibleNames = [
+                        filename,
+                        filename.split('?')[0],
+                        decodeURIComponent(filename),
+                        filename.replace(/^[a-f0-9-]+-/, '')
+                    ];
+                    
+                    for (const name of possibleNames) {
+                        if (this.mediaFiles[name]) {
+                            return match.replace(url, this.mediaFiles[name]);
+                        }
+                    }
+                    
+                    return match.replace('<audio', '<audio style="display:none"');
+                });
+                
+                return content;
+            },
+
+            applyMasks(content, maskedRanges) {
+                if (!maskedRanges || maskedRanges.length === 0) {
+                    return content;
+                }
+                
+                // 恢复保存的遮盖状态
+                maskedRanges.forEach(mask => {
+                    if (mask.text && mask.html) {
+                        // 使用保存的HTML来恢复遮盖元素
+                        const regex = new RegExp(this.escapeRegExp(mask.text), 'g');
+                        let count = 0;
+                        content = content.replace(regex, (match) => {
+                            count++;
+                            if (count === 1) {
+                                return mask.html;
+                            }
+                            return match;
+                        });
+                    }
+                });
+                
+                return content;
+            },
+
+            escapeRegExp(string) {
+                return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            },
+
+            async nextCard() {
+                if (this.isEditing) await this.saveEdit();
+                const deck = this.decks[this.currentDeck];
+                const cards = this.currentMode === 'new' ? deck.newCards : deck.reviewCards;
+                const card = cards[this.currentCardIndex];
+                
+                // 保存遮盖状态
+                this.saveMaskState(card);
+                
+                if (this.currentMode === 'review') {
+                    card.studyCount++;
+                    card.lastStudied = new Date().toISOString();
+                }
+                this.currentCardIndex++;
+                await this.saveToStorage();
+                await this.showCard();
+            },
+
+            async moveToReview() {
+                if (this.currentMode !== 'new') {
+                    this.showNotification('此卡片已在复习队列中', 'info');
+                    return;
+                }
+                const deck = this.decks[this.currentDeck];
+                const card = deck.newCards[this.currentCardIndex];
+                this.saveMaskState(card);
+                deck.reviewCards.push(card);
+                deck.newCards.splice(this.currentCardIndex, 1);
+                await this.saveToStorage();
+                this.showNotification('已加入复习队列', 'success');
+                await this.showCard();
+            },
+
+            saveMaskState(card) {
+                const cardContent = document.getElementById('cardContent');
+                if (!cardContent) return;
+                
+                const maskedElements = cardContent.querySelectorAll('.masked');
+                card.maskedRanges = Array.from(maskedElements).map(el => ({
+                    text: el.textContent,
+                    revealed: el.classList.contains('revealed'),
+                    html: el.outerHTML
+                }));
+            },
+            
+            // 保存当前卡片的遮盖状态
+            async saveCurrentCardMaskState() {
+                if (!this.currentDeck || this.currentCardIndex === undefined) return;
+                
+                const deck = this.decks[this.currentDeck];
+                if (!deck) return;
+                
+                const cards = this.currentMode === 'new' ? deck.newCards : deck.reviewCards;
+                if (this.currentCardIndex >= cards.length) return;
+                
+                const card = cards[this.currentCardIndex];
+                this.saveMaskState(card);
+                await this.saveToStorage();
+            },
+
+            async toggleEdit() {
+                this.isEditing = !this.isEditing;
+                if (this.isEditing) {
+                    document.getElementById('cardContent').style.display = 'none';
+                    document.getElementById('editMode').style.display = 'block';
+                    document.getElementById('imagePreviewContainer').innerHTML = '';
+                    // 显示标题编辑
+                    document.getElementById('cardTitleDisplay').style.display = 'none';
+                    document.getElementById('cardTitleEdit').style.display = 'block';
+                } else {
+                    await this.saveEdit();
+                }
+            },
+
+            async saveEdit() {
+                let newContent = document.getElementById('editArea').value;
+                // 将文本转换回HTML（保留换行）
+                newContent = this.textToHtml(newContent);
+                // 修复内容中的无效媒体 URL
+                newContent = this.fixInvalidMediaUrls(newContent);
+                
+                const deck = this.decks[this.currentDeck];
+                const cards = this.currentMode === 'new' ? deck.newCards : deck.reviewCards;
+                const card = cards[this.currentCardIndex];
+                card.content = newContent;
+                
+                // 保存标题
+                const newTitle = document.getElementById('editTitle').value.trim();
+                if (newTitle) {
+                    card.front = newTitle;
+                }
+                
+                await this.saveToStorage();
+                this.showNotification('保存成功', 'success');
+                this.isEditing = false;
+                document.getElementById('cardContent').style.display = 'block';
+                document.getElementById('editMode').style.display = 'none';
+                document.getElementById('imagePreviewContainer').innerHTML = '';
+                await this.showCard();
+            },
+
+            cancelEdit() {
+                this.isEditing = false;
+                document.getElementById('cardContent').style.display = 'block';
+                document.getElementById('editMode').style.display = 'none';
+                document.getElementById('imagePreviewContainer').innerHTML = '';
+                // 恢复标题显示
+                document.getElementById('cardTitleDisplay').style.display = 'block';
+                document.getElementById('cardTitleEdit').style.display = 'none';
+                // 恢复原始内容
+                const deck = this.decks[this.currentDeck];
+                const cards = this.currentMode === 'new' ? deck.newCards : deck.reviewCards;
+                const card = cards[this.currentCardIndex];
+                document.getElementById('editArea').value = this.htmlToText(card.content);
+                document.getElementById('editTitle').value = card.front || '';
+                this.showNotification('已取消编辑', 'info');
+            },
+            
+            // 删除当前卡片
+            async deleteCard() {
+                if (!confirm('确定要删除这张卡片吗？此操作无法撤销。')) {
+                    return;
+                }
+                
+                const deck = this.decks[this.currentDeck];
+                const cards = this.currentMode === 'new' ? deck.newCards : deck.reviewCards;
+                
+                if (cards.length <= 1) {
+                    this.showNotification('至少需要保留一张卡片', 'error');
+                    return;
+                }
+                
+                const cardToDelete = cards[this.currentCardIndex];
+                
+                // 从 IndexedDB 删除（如果使用）
+                if (this.dataDB && cardToDelete.id) {
+                    try {
+                        const transaction = this.dataDB.transaction(['cards'], 'readwrite');
+                        const cardStore = transaction.objectStore('cards');
+                        await new Promise((resolve, reject) => {
+                            const request = cardStore.delete(cardToDelete.id);
+                            request.onsuccess = () => resolve();
+                            request.onerror = () => reject(request.error);
+                        });
+                    } catch (e) {
+                        console.warn('从 IndexedDB 删除卡片失败:', e);
+                    }
+                }
+                
+                // 删除卡片
+                cards.splice(this.currentCardIndex, 1);
+                
+                // 如果删除后索引超出范围，调整索引
+                if (this.currentCardIndex >= cards.length) {
+                    this.currentCardIndex = cards.length - 1;
+                }
+                
+                await this.saveToStorage();
+                this.showNotification('卡片已删除', 'success');
+                
+                // 如果删除后没有卡片了，返回列表
+                if (cards.length === 0) {
+                    this.backToCardList();
+                } else {
+                    // 显示下一张卡片
+                    await this.showCard();
+                }
+            },
+
+            toggleAllMasks() {
+                const maskedElements = document.querySelectorAll('.masked');
+                const allRevealed = Array.from(maskedElements).every(el => el.classList.contains('revealed'));
+                maskedElements.forEach(el => {
+                    if (allRevealed) {
+                        el.classList.remove('revealed');
+                    } else {
+                        el.classList.add('revealed');
+                    }
+                });
+            },
+
+            async backToMenu() {
+                if (this.isEditing) await this.saveEdit();
+                // 保存当前卡片的遮盖状态
+                await this.saveCurrentCardMaskState();
+                document.getElementById('mainMenu').style.display = 'block';
+                document.getElementById('cardView').style.display = 'none';
+                document.getElementById('cardListView').style.display = 'none';
+                this.updateStats();
+                this.renderDeckList();
+            },
+
+            initTextSelection() {
+                const cardContent = document.getElementById('cardContent');
+                if (!cardContent || this.selectionInitialized) return;
+                
+                let longPressTimer = null;
+                let isSelecting = false;
+                let startRange = null;
+                let selectionMode = 'mask'; // 'mask' 或 'reveal'
+                let highlightElement = null;
+                
+                // 查找文本节点
+                const findTextNode = (element, x, y) => {
+                    const walker = document.createTreeWalker(
+                        element,
+                        NodeFilter.SHOW_TEXT,
+                        null
+                    );
+                    
+                    let node;
+                    let closestNode = null;
+                    let minDist = Infinity;
+                    
+                    while (node = walker.nextNode()) {
+                        const range = document.createRange();
+                        range.selectNodeContents(node);
+                        const rect = range.getBoundingClientRect();
+                        
+                        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+                            const dist = Math.abs(x - (rect.left + rect.width / 2));
+                            if (dist < minDist) {
+                                minDist = dist;
+                                closestNode = node;
+                            }
+                        }
+                    }
+                    
+                    return closestNode || (element.childNodes[0] && element.childNodes[0].nodeType === Node.TEXT_NODE ? element.childNodes[0] : null);
+                };
+                
+                // 获取文本节点中的偏移量
+                const getOffsetInTextNode = (textNode, x, y) => {
+                    const text = textNode.textContent;
+                    const range = document.createRange();
+                    
+                    for (let i = 0; i <= text.length; i++) {
+                        range.setStart(textNode, i);
+                        range.setEnd(textNode, i);
+                        const rect = range.getBoundingClientRect();
+                        
+                        if (x <= rect.left || i === text.length) {
+                            return Math.max(0, i - 1);
+                        }
+                    }
+                    
+                    return 0;
+                };
+                
+                // 兼容性函数：获取指定坐标的 Range
+                const getRangeFromPoint = (x, y) => {
+                    if (document.caretRangeFromPoint) {
+                        return document.caretRangeFromPoint(x, y);
+                    } else if (document.caretPositionFromPoint) {
+                        const pos = document.caretPositionFromPoint(x, y);
+                        if (pos) {
+                            const range = document.createRange();
+                            range.setStart(pos.offsetNode, pos.offset);
+                            range.setEnd(pos.offsetNode, pos.offset);
+                            return range;
+                        }
+                    } else {
+                        // 降级方案：使用 elementFromPoint
+                        const element = document.elementFromPoint(x, y);
+                        if (element) {
+                            const range = document.createRange();
+                            const textNode = findTextNode(element, x, y);
+                            if (textNode) {
+                                const offset = getOffsetInTextNode(textNode, x, y);
+                                range.setStart(textNode, offset);
+                                range.setEnd(textNode, offset);
+                                return range;
+                            }
+                        }
+                    }
+                    return null;
+                };
+                
+                // 创建高亮元素用于显示选中范围
+                const createHighlight = () => {
+                    if (!highlightElement) {
+                        highlightElement = document.createElement('div');
+                        highlightElement.style.cssText = `
+                            position: absolute;
+                            background: rgba(102, 126, 234, 0.4);
+                            border: 2px solid #667eea;
+                            pointer-events: none;
+                            z-index: 999;
+                            border-radius: 3px;
+                        `;
+                        document.body.appendChild(highlightElement);
+                    }
+                    return highlightElement;
+                };
+                
+                const removeHighlight = () => {
+                    if (highlightElement) {
+                        highlightElement.style.display = 'none';
+                    }
+                };
+                
+                // 更新高亮显示
+                const updateHighlight = (range) => {
+                    if (!range || !isSelecting || range.collapsed) {
+                        removeHighlight();
+                        return;
+                    }
+                    
+                    try {
+                        const rect = range.getBoundingClientRect();
+                        if (rect.width === 0 && rect.height === 0) {
+                            removeHighlight();
+                            return;
+                        }
+                        
+                        const highlight = createHighlight();
+                        highlight.style.display = 'block';
+                        highlight.style.left = rect.left + window.scrollX + 'px';
+                        highlight.style.top = rect.top + window.scrollY + 'px';
+                        highlight.style.width = Math.max(rect.width, 2) + 'px';
+                        highlight.style.height = Math.max(rect.height, 20) + 'px';
+                    } catch (e) {
+                        // 忽略错误
+                        removeHighlight();
+                    }
+                };
+                
+                // 长按开始
+                const handleStart = (e) => {
+                    const touch = e.touches ? e.touches[0] : e;
+                    const x = touch.clientX;
+                    const y = touch.clientY;
+                    
+                    const element = document.elementFromPoint(x, y);
+                    
+                    // 如果点击的是图片或媒体元素，不启动长按
+                    if (element && element.tagName && ['IMG', 'AUDIO', 'VIDEO', 'IFRAME'].includes(element.tagName)) {
+                        return;
+                    }
+                    if (element && element.closest('img, audio, video, iframe')) {
+                        return;
+                    }
+                    
+                    longPressTimer = setTimeout(() => {
+                        isSelecting = true;
+                        
+                        // 使用 Range API 获取精确的文本位置
+                        const range = getRangeFromPoint(x, y);
+                        
+                        if (range) {
+                            startRange = range.cloneRange();
+                            
+                            // 判断是遮盖还是显示模式
+                            let node = range.startContainer;
+                            while (node && node !== cardContent) {
+                                if (node.nodeType === Node.ELEMENT_NODE && node.classList && node.classList.contains('masked')) {
+                                    selectionMode = 'reveal';
+                                    break;
+                                }
+                                node = node.parentNode;
+                            }
+                            if (!node || node === cardContent) {
+                                selectionMode = 'mask';
+                            }
+                            
+                            this.showNotification(selectionMode === 'mask' ? '拖动以遮盖文本' : '拖动以显示文本', 'info');
+                            document.getElementById('selectionOverlay').style.display = 'block';
+                        }
+                    }, 300);
+                };
+                
+                // 滑动选择
+                const handleMove = (e) => {
+                    if (!isSelecting || !startRange) return;
+                    e.preventDefault();
+                    
+                    const touch = e.touches ? e.touches[0] : e;
+                    const x = touch.clientX;
+                    const y = touch.clientY;
+                    
+                    // 跳过图片和媒体元素
+                    const element = document.elementFromPoint(x, y);
+                    if (element && element.tagName && ['IMG', 'AUDIO', 'VIDEO', 'IFRAME'].includes(element.tagName)) {
+                        return;
+                    }
+                    if (element && element.closest('img, audio, video, iframe')) {
+                        return;
+                    }
+                    
+                    try {
+                        // 使用 Range API 获取当前精确位置
+                        const currentRange = getRangeFromPoint(x, y);
+                        
+                        if (!currentRange) return;
+                        
+                        // 创建选择范围
+                        const selectionRange = startRange.cloneRange();
+                        if (currentRange.compareBoundaryPoints(Range.START_TO_START, startRange) < 0) {
+                            // 当前点在起始点之前，扩展起始点
+                            selectionRange.setStart(currentRange.startContainer, currentRange.startOffset);
+                        } else {
+                            // 当前点在起始点之后，扩展结束点
+                            selectionRange.setEnd(currentRange.startContainer, currentRange.startOffset);
+                        }
+                        
+                        // 更新高亮显示
+                        updateHighlight(selectionRange);
+                        
+                        // 不实时应用遮盖，只在结束时应用，避免重复遮盖
+                    } catch (e) {
+                        console.warn('选择范围错误:', e);
+                    }
+                };
+                
+                // 结束选择
+                const handleEnd = (e) => {
+                    clearTimeout(longPressTimer);
+                    if (isSelecting && startRange) {
+                        const touch = e && (e.touches ? e.touches[0] : e);
+                        if (touch) {
+                            const x = touch.clientX;
+                            const y = touch.clientY;
+                            const currentRange = getRangeFromPoint(x, y);
+                            
+                            if (currentRange) {
+                                const selectionRange = startRange.cloneRange();
+                                if (currentRange.compareBoundaryPoints(Range.START_TO_START, startRange) < 0) {
+                                    selectionRange.setStart(currentRange.startContainer, currentRange.startOffset);
+                                } else {
+                                    selectionRange.setEnd(currentRange.startContainer, currentRange.startOffset);
+                                }
+                                
+                                if (selectionMode === 'mask') {
+                                    this.applyMaskToRange(selectionRange);
+                                } else if (selectionMode === 'reveal') {
+                                    this.revealRange(selectionRange);
+                                }
+                                
+                                // 保存遮盖状态（异步，但不阻塞）
+                                this.saveCurrentCardMaskState().catch(e => console.warn('保存遮盖状态失败:', e));
+                            }
+                        }
+                        
+                        removeHighlight();
+                        document.getElementById('selectionOverlay').style.display = 'none';
+                        this.showNotification('选择完成', 'success');
+                    }
+                    isSelecting = false;
+                    startRange = null;
+                };
+                
+                // 绑定事件
+                cardContent.addEventListener('touchstart', handleStart, { passive: true });
+                cardContent.addEventListener('mousedown', handleStart);
+                
+                cardContent.addEventListener('touchmove', handleMove, { passive: false });
+                cardContent.addEventListener('mousemove', handleMove);
+                
+                cardContent.addEventListener('touchend', handleEnd);
+                cardContent.addEventListener('mouseup', handleEnd);
+                cardContent.addEventListener('mouseleave', handleEnd);
+                
+                this.selectionInitialized = true;
+            },
+            
+            // 对指定范围应用遮盖
+            applyMaskToRange(range) {
+                try {
+                    // 检查范围是否有效
+                    if (!range || range.collapsed) return;
+                    
+                    // 检查是否已经全部被遮盖
+                    const walker = document.createTreeWalker(
+                        range.commonAncestorContainer,
+                        NodeFilter.SHOW_ELEMENT,
+                        {
+                            acceptNode: (node) => {
+                                if (range.intersectsNode(node) && node.classList && node.classList.contains('masked')) {
+                                    return NodeFilter.FILTER_ACCEPT;
+                                }
+                                return NodeFilter.FILTER_SKIP;
+                            }
+                        }
+                    );
+                    
+                    // 如果范围内已经有遮盖元素，跳过
+                    if (walker.nextNode()) {
+                        return;
+                    }
+                    
+                    // 获取范围内的文本节点
+                    const textNodes = [];
+                    const nodeIterator = document.createNodeIterator(
+                        range.commonAncestorContainer,
+                        NodeFilter.SHOW_TEXT,
+                        {
+                            acceptNode: (node) => {
+                                if (range.intersectsNode(node) && node.textContent.trim()) {
+                                    return NodeFilter.FILTER_ACCEPT;
+                                }
+                                return NodeFilter.FILTER_REJECT;
+                            }
+                        }
+                    );
+                    
+                    let node;
+                    while (node = nodeIterator.nextNode()) {
+                        if (node.textContent.trim() && !node.parentNode.classList?.contains('masked')) {
+                            textNodes.push(node);
+                        }
+                    }
+                    
+                    // 如果没有找到文本节点，尝试直接提取内容
+                    if (textNodes.length === 0) {
+                        const contents = range.extractContents();
+                        const text = contents.textContent;
+                        
+                        if (!text || !text.trim()) return;
+                        
+                        // 创建遮盖元素
+                        const span = document.createElement('span');
+                        span.className = 'masked';
+                        span.textContent = text;
+                        span.onclick = function() {
+                            this.classList.toggle('revealed');
+                        };
+                        
+                        // 插入遮盖元素
+                        range.insertNode(span);
+                        span.parentNode.normalize();
+                        return;
+                    }
+                    
+                    // 对每个文本节点应用遮盖
+                    textNodes.forEach(textNode => {
+                        if (textNode.parentNode.classList?.contains('masked')) {
+                            return; // 已经遮盖
+                        }
+                        
+                        const text = textNode.textContent;
+                        if (!text || !text.trim()) return;
+                        
+                        const span = document.createElement('span');
+                        span.className = 'masked';
+                        span.textContent = text;
+                        span.onclick = function() {
+                            this.classList.toggle('revealed');
+                        };
+                        
+                        textNode.parentNode.replaceChild(span, textNode);
+                    });
+                } catch (e) {
+                    console.warn('应用遮盖失败:', e);
+                }
+            },
+            
+            // 显示指定范围的遮盖
+            revealRange(range) {
+                try {
+                    const walker = document.createTreeWalker(
+                        range.commonAncestorContainer,
+                        NodeFilter.SHOW_ELEMENT,
+                        {
+                            acceptNode: (node) => {
+                                if (range.intersectsNode(node) && node.classList && node.classList.contains('masked')) {
+                                    return NodeFilter.FILTER_ACCEPT;
+                                }
+                                return NodeFilter.FILTER_SKIP;
+                            }
+                        }
+                    );
+                    
+                    let node;
+                    while (node = walker.nextNode()) {
+                        if (node.classList && node.classList.contains('masked')) {
+                            node.classList.add('revealed');
+                        }
+                    }
+                } catch (e) {
+                    console.warn('显示遮盖失败:', e);
+                }
+            },
+
+            wrapTextNode(element) {
+                // 如果已经是遮盖元素，跳过
+                if (element.classList && element.classList.contains('masked')) {
+                    return;
+                }
+                
+                // 跳过图片、音频、视频等媒体元素
+                if (element.tagName && ['IMG', 'AUDIO', 'VIDEO', 'IFRAME', 'SVG'].includes(element.tagName)) {
+                    return;
+                }
+                
+                // 跳过媒体元素的父元素
+                if (element.querySelector && (element.querySelector('img') || element.querySelector('audio') || element.querySelector('video'))) {
+                    return;
+                }
+                
+                // 只处理文本节点
+                if (element.nodeType === Node.TEXT_NODE && element.textContent.trim()) {
+                    // 确保父元素不是媒体相关元素
+                    if (element.parentNode && element.parentNode.tagName && 
+                        ['IMG', 'AUDIO', 'VIDEO', 'PICTURE'].includes(element.parentNode.tagName)) {
+                        return;
+                    }
+                    
+                    const span = document.createElement('span');
+                    span.className = 'masked';
+                    span.textContent = element.textContent;
+                    span.onclick = function() {
+                        this.classList.toggle('revealed');
+                    };
+                    element.parentNode.replaceChild(span, element);
+                } else if (element.nodeType === Node.ELEMENT_NODE) {
+                    // 对于元素节点，遮盖其直接文本内容
+                    const textNodes = Array.from(element.childNodes).filter(
+                        node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+                    );
+                    
+                    textNodes.forEach(textNode => {
+                        if (!textNode.parentNode.classList || !textNode.parentNode.classList.contains('masked')) {
+                            const span = document.createElement('span');
+                            span.className = 'masked';
+                            span.textContent = textNode.textContent;
+                            span.onclick = function() {
+                                this.classList.toggle('revealed');
+                            };
+                            textNode.parentNode.replaceChild(span, textNode);
+                        }
+                    });
+                }
+            },
+
+            updateStats() {
+                const deckCount = Object.keys(this.decks).length;
+                let totalCards = 0;
+                let totalReview = 0;
+                for (const deck of Object.values(this.decks)) {
+                    totalCards += deck.newCards.length + deck.reviewCards.length;
+                    totalReview += deck.reviewCards.length;
+                }
+                document.getElementById('totalDecks').textContent = deckCount;
+                document.getElementById('totalCards').textContent = totalCards;
+                document.getElementById('totalReview').textContent = totalReview;
+            },
+
+            async saveToStorage() {
+                try {
+                    if (!this.dataDB) {
+                        // 如果 IndexedDB 未初始化，回退到 localStorage
+                        this.saveToLocalStorage();
+                        return;
+                    }
+                    
+                    // 使用 IndexedDB 存储（支持大容量，通常可存储几百MB到几GB）
+                    const transaction = this.dataDB.transaction(['decks', 'cards'], 'readwrite');
+                    const deckStore = transaction.objectStore('decks');
+                    const cardStore = transaction.objectStore('cards');
+                    
+                    // 批量保存所有卡包和卡片（提高性能）
+                    const savePromises = [];
+                    
+                    // 保存所有卡包
+                    for (const [deckName, deck] of Object.entries(this.decks)) {
+                        // 保存卡包元数据
+                        savePromises.push(new Promise((resolve, reject) => {
+                            const request = deckStore.put({
+                                name: deckName,
+                                imported: deck.imported || new Date().toISOString(),
+                                cardCount: deck.newCards.length + deck.reviewCards.length
+                            });
+                            request.onsuccess = () => resolve();
+                            request.onerror = () => reject(request.error);
+                        }));
+                        
+                        // 保存新卡片
+                        for (const card of deck.newCards) {
+                            savePromises.push(new Promise((resolve, reject) => {
+                                const cleanedCard = this.cleanCardForStorage(card);
+                                cleanedCard.deckName = deckName;
+                                cleanedCard.type = 'new';
+                                const request = cardStore.put(cleanedCard);
+                                request.onsuccess = () => resolve();
+                                request.onerror = () => reject(request.error);
+                            }));
+                        }
+                        
+                        // 保存复习卡片
+                        for (const card of deck.reviewCards) {
+                            savePromises.push(new Promise((resolve, reject) => {
+                                const cleanedCard = this.cleanCardForStorage(card);
+                                cleanedCard.deckName = deckName;
+                                cleanedCard.type = 'review';
+                                const request = cardStore.put(cleanedCard);
+                                request.onsuccess = () => resolve();
+                                request.onerror = () => reject(request.error);
+                            }));
+                        }
+                    }
+                    
+                    // 等待所有保存操作完成
+                    await Promise.all(savePromises);
+                    
+                    // 同时在 localStorage 保存一个轻量级的索引（用于快速加载）
+                    const deckIndex = {};
+                    for (const [deckName, deck] of Object.entries(this.decks)) {
+                        deckIndex[deckName] = {
+                            name: deck.name,
+                            imported: deck.imported,
+                            newCount: deck.newCards.length,
+                            reviewCount: deck.reviewCards.length
+                        };
+                    }
+                    try {
+                        localStorage.setItem('ankiStudyAppIndex', JSON.stringify(deckIndex));
+                    } catch (e) {
+                        // localStorage 失败不影响，数据已在 IndexedDB
+                        console.warn('无法保存索引到 localStorage:', e);
+                    }
+                    
+                } catch (e) {
+                    console.error('保存到 IndexedDB 失败:', e);
+                    // 回退到 localStorage
+                    this.saveToLocalStorage();
+                }
+            },
+            
+            // 回退到 localStorage（兼容旧版本）
+            saveToLocalStorage() {
+                try {
+                    const cleanedDecks = {};
+                    for (const [deckName, deck] of Object.entries(this.decks)) {
+                        cleanedDecks[deckName] = {
+                            name: deck.name,
+                            imported: deck.imported,
+                            newCards: deck.newCards.map(card => this.cleanCardForStorage(card)),
+                            reviewCards: deck.reviewCards.map(card => this.cleanCardForStorage(card))
+                        };
+                    }
+                    localStorage.setItem('ankiStudyApp', JSON.stringify(cleanedDecks));
+                } catch (e) {
+                    if (e.name === 'QuotaExceededError') {
+                        this.attemptStorageCleanup();
+                    } else {
+                        throw e;
+                    }
+                }
+            },
+            
+            // 清理卡片数据用于存储
+            cleanCardForStorage(card) {
+                return {
+                    id: card.id,
+                    front: card.front,
+                    back: card.back,
+                    content: this.cleanMediaFromContent(card.content),
+                    tags: card.tags,
+                    studyCount: card.studyCount || 0,
+                    lastStudied: card.lastStudied || null,
+                    maskedRanges: card.maskedRanges && card.maskedRanges.length > 0 ? card.maskedRanges : undefined
+                };
+            },
+            
+            // 尝试清理存储空间
+            attemptStorageCleanup() {
+                try {
+                    // 移除空的遮盖范围
+                    for (const deck of Object.values(this.decks)) {
+                        for (const card of [...deck.newCards, ...deck.reviewCards]) {
+                            if (card.maskedRanges && card.maskedRanges.length === 0) {
+                                delete card.maskedRanges;
+                            }
+                            // 清理内容中的多余空白
+                            if (card.content) {
+                                card.content = card.content.replace(/\s{3,}/g, ' ').trim();
+                            }
+                        }
+                    }
+                    
+                    // 再次尝试保存
+                    const cleanedDecks = {};
+                    for (const [deckName, deck] of Object.entries(this.decks)) {
+                        cleanedDecks[deckName] = {
+                            name: deck.name,
+                            imported: deck.imported,
+                            newCards: deck.newCards.map(card => this.cleanCardForStorage(card)),
+                            reviewCards: deck.reviewCards.map(card => this.cleanCardForStorage(card))
+                        };
+                    }
+                    
+                    localStorage.setItem('ankiStudyApp', JSON.stringify(cleanedDecks));
+                    this.showNotification('已清理数据并保存成功', 'success');
+                    
+                } catch (e) {
+                    // 如果还是失败，提示用户导出数据
+                    const totalCards = Object.values(this.decks).reduce((sum, deck) => 
+                        sum + deck.newCards.length + deck.reviewCards.length, 0);
+                    
+                    const message = 
+                        `存储空间不足！\n\n` +
+                        `当前有 ${totalCards} 张卡片，数据量过大。\n\n` +
+                        `建议：\n` +
+                        `1. 导出数据备份\n` +
+                        `2. 删除一些不需要的卡片\n` +
+                        `3. 清除浏览器缓存\n\n` +
+                        `是否现在导出数据？`;
+                    
+                    if (confirm(message)) {
+                        this.exportData();
+                    } else {
+                        this.showNotification('存储失败，请清理数据或导出备份', 'error');
+                    }
+                }
+            },
+            
+            // 清理内容中的 base64 数据 URL，只保留文件名引用
+            cleanMediaFromContent(content) {
+                if (!content) return content;
+                
+                // 移除 data: URL（base64 图片数据很大）
+                content = content.replace(/src="data:[^"]+"/g, 'src="__MEDIA_REF__"');
+                
+                // 移除无效的 blob URL
+                content = content.replace(/src="blob:null\/[^"]+"/g, 'src="__MEDIA_REF__"');
+                content = content.replace(/src="blob:[^"]+"/g, (match) => {
+                    // 尝试提取文件名
+                    const filename = match.match(/blob:[^"]+\/([^"]+)/);
+                    return filename ? `src="__MEDIA__${filename[1]}__"` : 'src="__MEDIA_REF__"';
+                });
+                
+                // 压缩多余的空白字符（但保留换行）
+                content = content.replace(/[ \t]{2,}/g, ' '); // 多个空格/制表符压缩为一个
+                content = content.replace(/\n{4,}/g, '\n\n\n'); // 多个换行压缩为最多3个
+                
+                return content;
+            },
+
+            async loadFromStorage() {
+                // 优先从 IndexedDB 加载
+                if (this.dataDB) {
+                    try {
+                        await this.loadFromIndexedDB();
+                        return;
+                    } catch (e) {
+                        console.warn('从 IndexedDB 加载失败，尝试从 localStorage 加载:', e);
+                    }
+                }
+                
+                // 回退到 localStorage
+                const data = localStorage.getItem('ankiStudyApp');
+                if (data) {
+                    try {
+                        const parsed = JSON.parse(data);
+                        // 兼容旧版本格式
+                        if (parsed.decks) {
+                            this.decks = parsed.decks;
+                            // 迁移到 IndexedDB
+                            await this.migrateToIndexedDB();
+                        } else if (typeof parsed === 'object') {
+                            this.decks = parsed;
+                            // 迁移到 IndexedDB
+                            await this.migrateToIndexedDB();
+                        } else {
+                            this.decks = {};
+                        }
+                    } catch (e) {
+                        console.error('加载数据失败:', e);
+                        this.showNotification('加载数据失败，请重新导入', 'error');
+                        this.decks = {};
+                    }
+                }
+            },
+            
+            // 从 IndexedDB 加载数据
+            async loadFromIndexedDB() {
+                if (!this.dataDB) return;
+                
+                const transaction = this.dataDB.transaction(['decks', 'cards'], 'readonly');
+                const deckStore = transaction.objectStore('decks');
+                const cardStore = transaction.objectStore('cards');
+                
+                // 获取所有卡包
+                const decks = await new Promise((resolve, reject) => {
+                    const request = deckStore.getAll();
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+                
+                this.decks = {};
+                
+                // 为每个卡包加载卡片
+                for (const deckInfo of decks) {
+                    const deckName = deckInfo.name;
+                    
+                    // 获取该卡包的所有卡片
+                    const allCards = await new Promise((resolve, reject) => {
+                        const index = cardStore.index('deckName');
+                        const request = index.getAll(deckName);
+                        request.onsuccess = () => resolve(request.result);
+                        request.onerror = () => reject(request.error);
+                    });
+                    
+                    // 分离新卡片和复习卡片
+                    const newCards = allCards.filter(c => c.type === 'new');
+                    const reviewCards = allCards.filter(c => c.type === 'review');
+                    
+                    this.decks[deckName] = {
+                        name: deckName,
+                        imported: deckInfo.imported,
+                        newCards: newCards,
+                        reviewCards: reviewCards
+                    };
+                }
+            },
+            
+            // 迁移 localStorage 数据到 IndexedDB
+            async migrateToIndexedDB() {
+                if (!this.dataDB) return;
+                
+                try {
+                    await this.saveToStorage();
+                    console.log('数据已迁移到 IndexedDB');
+                } catch (e) {
+                    console.warn('迁移到 IndexedDB 失败:', e);
+                }
+            },
+
+            showNotification(message, type = 'info') {
+                const notification = document.getElementById('notification');
+                notification.textContent = message;
+                notification.className = `notification ${type}`;
+                notification.style.display = 'block';
+                setTimeout(() => {
+                    notification.style.display = 'none';
+                }, 3000);
+            },
+            
+            // 导出数据（包括卡包和学习进度）
+            async exportData() {
+                try {
+                    this.showNotification('正在准备导出数据...', 'info');
+                    
+                    // 保存当前状态
+                    await this.saveCurrentCardMaskState();
+                    
+                    // 准备导出数据
+                    const exportData = {
+                        version: '2.0',
+                        exportDate: new Date().toISOString(),
+                        appName: 'Anki Study Tool',
+                        decks: {},
+                        mediaFiles: [] // 媒体文件列表（包含元数据）
+                    };
+                    
+                    // 深拷贝卡包数据，确保导出的是最新状态
+                    for (const [deckName, deck] of Object.entries(this.decks)) {
+                        exportData.decks[deckName] = {
+                            name: deck.name,
+                            imported: deck.imported,
+                            newCards: JSON.parse(JSON.stringify(deck.newCards)),
+                            reviewCards: JSON.parse(JSON.stringify(deck.reviewCards))
+                        };
+                    }
+                    
+                    // 从 IndexedDB 获取媒体文件列表
+                    if (this.mediaDB) {
+                        const transaction = this.mediaDB.transaction(['media'], 'readonly');
+                        const store = transaction.objectStore('media');
+                        const request = store.getAll();
+                        
+                        await new Promise((resolve, reject) => {
+                            request.onsuccess = () => {
+                                exportData.mediaFiles = request.result.map(item => ({
+                                    filename: item.filename,
+                                    timestamp: item.timestamp,
+                                    size: item.blob.size,
+                                    type: item.blob.type
+                                }));
+                                resolve();
+                            };
+                            request.onerror = () => {
+                                console.warn('无法获取媒体文件列表:', request.error);
+                                resolve(); // 即使失败也继续导出
+                            };
+                        });
+                    }
+                    
+                    // 计算统计信息
+                    let totalCards = 0;
+                    let totalReview = 0;
+                    for (const deck of Object.values(exportData.decks)) {
+                        totalCards += deck.newCards.length + deck.reviewCards.length;
+                        totalReview += deck.reviewCards.length;
+                    }
+                    
+                    exportData.statistics = {
+                        totalDecks: Object.keys(exportData.decks).length,
+                        totalCards: totalCards,
+                        totalReview: totalReview
+                    };
+                    
+                    // 转换为JSON字符串
+                    const jsonString = JSON.stringify(exportData, null, 2);
+                    
+                    // 检查文件大小
+                    const sizeInMB = new Blob([jsonString]).size / (1024 * 1024);
+                    if (sizeInMB > 50) {
+                        if (!confirm(`导出文件大小约为 ${sizeInMB.toFixed(2)} MB，可能较大。是否继续？`)) {
+                            return;
+                        }
+                    }
+                    
+                    // 创建Blob并下载
+                    const blob = new Blob([jsonString], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    const dateStr = new Date().toISOString().split('T')[0];
+                    a.download = `anki-study-backup-${dateStr}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    
+                    this.showNotification(
+                        `导出成功！包含 ${exportData.statistics.totalDecks} 个卡包，${exportData.statistics.totalCards} 张卡片`,
+                        'success'
+                    );
+                } catch (error) {
+                    console.error('导出失败:', error);
+                    this.showNotification('导出失败: ' + error.message, 'error');
+                }
+            },
+            
+            // 导入数据（包括卡包和学习进度）
+            async handleDataImport(file) {
+                if (!file) return;
+                
+                this.showNotification('正在导入数据...', 'info');
+                
+                try {
+                    // 检查文件大小
+                    const sizeInMB = file.size / (1024 * 1024);
+                    if (sizeInMB > 100) {
+                        if (!confirm(`导入文件大小约为 ${sizeInMB.toFixed(2)} MB，可能较大。是否继续？`)) {
+                            return;
+                        }
+                    }
+                    
+                    const text = await file.text();
+                    const importData = JSON.parse(text);
+                    
+                    // 验证数据格式
+                    if (!importData.decks || typeof importData.decks !== 'object') {
+                        throw new Error('无效的数据格式：缺少卡包数据');
+                    }
+                    
+                    // 检查版本兼容性
+                    if (importData.version && parseFloat(importData.version) < 1.0) {
+                        if (!confirm('检测到旧版本数据格式，可能不完全兼容。是否继续导入？')) {
+                            return;
+                        }
+                    }
+                    
+                    // 统计导入数据
+                    let importStats = {
+                        totalDecks: Object.keys(importData.decks).length,
+                        totalCards: 0,
+                        totalReview: 0
+                    };
+                    
+                    for (const deck of Object.values(importData.decks)) {
+                        importStats.totalCards += (deck.newCards?.length || 0) + (deck.reviewCards?.length || 0);
+                        importStats.totalReview += deck.reviewCards?.length || 0;
+                    }
+                    
+                    // 确认是否覆盖现有数据
+                    const hasExistingData = Object.keys(this.decks).length > 0;
+                    let shouldMerge = false;
+                    
+                    if (hasExistingData) {
+                        const existingStats = {
+                            totalDecks: Object.keys(this.decks).length,
+                            totalCards: 0,
+                            totalReview: 0
+                        };
+                        
+                        for (const deck of Object.values(this.decks)) {
+                            existingStats.totalCards += deck.newCards.length + deck.reviewCards.length;
+                            existingStats.totalReview += deck.reviewCards.length;
+                        }
+                        
+                        const message = 
+                            `检测到已有数据：\n` +
+                            `现有：${existingStats.totalDecks} 个卡包，${existingStats.totalCards} 张卡片\n` +
+                            `导入：${importStats.totalDecks} 个卡包，${importStats.totalCards} 张卡片\n\n` +
+                            `点击"确定"合并数据（保留现有数据，只添加新数据）\n` +
+                            `点击"取消"完全替换（删除所有现有数据）`;
+                        
+                        shouldMerge = confirm(message);
+                    }
+                    
+                    if (shouldMerge) {
+                        // 合并数据：保留现有数据，添加新数据
+                        let addedDecks = 0;
+                        let addedCards = 0;
+                        let skippedCards = 0;
+                        
+                        for (const [deckName, deck] of Object.entries(importData.decks)) {
+                            if (this.decks[deckName]) {
+                                // 如果卡包已存在，合并卡片
+                                const existingDeck = this.decks[deckName];
+                                
+                                // 合并新卡片（避免重复）
+                                const existingIds = new Set([
+                                    ...existingDeck.newCards.map(c => c.id),
+                                    ...existingDeck.reviewCards.map(c => c.id)
+                                ]);
+                                
+                                const beforeNew = existingDeck.newCards.length;
+                                const beforeReview = existingDeck.reviewCards.length;
+                                
+                                deck.newCards?.forEach(card => {
+                                    if (!existingIds.has(card.id)) {
+                                        existingDeck.newCards.push(card);
+                                        addedCards++;
+                                    } else {
+                                        skippedCards++;
+                                    }
+                                });
+                                
+                                deck.reviewCards?.forEach(card => {
+                                    if (!existingIds.has(card.id)) {
+                                        existingDeck.reviewCards.push(card);
+                                        addedCards++;
+                                    } else {
+                                        skippedCards++;
+                                    }
+                                });
+                            } else {
+                                // 新卡包，直接添加
+                                this.decks[deckName] = {
+                                    name: deck.name || deckName,
+                                    imported: deck.imported || new Date().toISOString(),
+                                    newCards: deck.newCards || [],
+                                    reviewCards: deck.reviewCards || []
+                                };
+                                addedDecks++;
+                                addedCards += (deck.newCards?.length || 0) + (deck.reviewCards?.length || 0);
+                            }
+                        }
+                        
+                        this.showNotification(
+                            `合并成功！新增 ${addedDecks} 个卡包，${addedCards} 张卡片（跳过 ${skippedCards} 张重复卡片）`,
+                            'success'
+                        );
+                    } else {
+                        // 完全替换
+                        this.decks = {};
+                        for (const [deckName, deck] of Object.entries(importData.decks)) {
+                            this.decks[deckName] = {
+                                name: deck.name || deckName,
+                                imported: deck.imported || new Date().toISOString(),
+                                newCards: deck.newCards || [],
+                                reviewCards: deck.reviewCards || []
+                            };
+                        }
+                        this.showNotification(
+                            `导入成功！${importStats.totalDecks} 个卡包，${importStats.totalCards} 张卡片`,
+                            'success'
+                        );
+                    }
+                    
+                    // 保存到存储
+                    await this.saveToStorage();
+                    
+                    // 更新界面
+                    this.updateStats();
+                    this.renderDeckList();
+                    
+                    // 如果导入的数据包含媒体文件信息，提示用户
+                    if (importData.mediaFiles && importData.mediaFiles.length > 0) {
+                        setTimeout(() => {
+                            this.showNotification(
+                                `提示：已导入 ${importData.mediaFiles.length} 个媒体文件信息。媒体文件需要重新从 .apkg 文件导入。`,
+                                'info'
+                            );
+                        }, 2000);
+                    }
+                    
+                } catch (error) {
+                    console.error('导入失败:', error);
+                    if (error instanceof SyntaxError) {
+                        this.showNotification('导入失败：文件格式错误，请确保是有效的 JSON 文件', 'error');
+                    } else {
+                        this.showNotification('导入失败: ' + error.message, 'error');
+                    }
+                }
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            app.init();
+        });
+    </script>
+</body>
+</html>
